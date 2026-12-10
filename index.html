@@ -4,12 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-    <title>FleetOS v4.0 — التتبع الحي وإدارة الأسطول</title>
+    <title>FleetOS v6.0 — متصل بـ Google Sheets</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/js/all.min.js"></script>
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-    <!-- Real-time Cross-Device Sync via MQTT over Secure WebSockets -->
     <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
     <style>
         * { font-family: 'Cairo', -apple-system, BlinkMacSystemFont, sans-serif; box-sizing: border-box; }
@@ -37,19 +36,19 @@
             100% { transform: translate(30px, -25px) scale(1.06); }
         }
         .liquid-glass {
-            background: rgba(255, 255, 255, 0.6);
+            background: rgba(255, 255, 255, 0.62);
             backdrop-filter: blur(24px) saturate(190%);
             -webkit-backdrop-filter: blur(24px) saturate(190%);
             border: 1px solid rgba(255, 255, 255, 0.85);
             box-shadow: 0 12px 40px -8px rgba(15, 23, 42, 0.08), inset 0 1px 1px rgba(255, 255, 255, 0.95);
         }
         .liquid-pill {
-            background: rgba(255, 255, 255, 0.55);
+            background: rgba(255, 255, 255, 0.56);
             backdrop-filter: blur(14px);
             border: 1px solid rgba(255, 255, 255, 0.85);
         }
         .liquid-input {
-            background: rgba(255, 255, 255, 0.8);
+            background: rgba(255, 255, 255, 0.85);
             border: 1px solid rgba(255, 255, 255, 0.95);
             transition: all 0.2s ease;
         }
@@ -78,28 +77,33 @@
     <div class="orb orb-1"></div>
     <div class="orb orb-2"></div>
 
-    <!-- Toast Notification -->
+    <!-- Toast -->
     <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden liquid-glass px-5 py-2.5 rounded-full shadow-xl flex items-center gap-2.5 text-xs font-extrabold text-slate-800">
         <span id="toast-icon" class="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center"><i class="fa-solid fa-check"></i></span>
         <span id="toast-msg">تم</span>
     </div>
 
     <!-- ===================================================================== -->
-    <!-- 1. شاشة العميل / المستأجر (تفتح تلقائياً عند مسح QR السيارة)          -->
+    <!-- 1. شاشة العميل / المستأجر                                             -->
     <!-- ===================================================================== -->
     <div id="renter-view" class="hidden relative z-20 min-h-screen flex items-center justify-center p-4">
         <div class="liquid-glass w-full max-w-md p-6 md:p-7 rounded-[2.2rem] space-y-4">
             <div class="text-center">
                 <div class="flex items-center justify-center gap-2 mb-2">
                     <span class="px-3 py-1 rounded-full bg-sky-500/15 text-sky-700 text-[11px] font-extrabold">
-                        <i class="fa-solid fa-car-side ml-1"></i> استلام وتتبع السيارة • v4.0
+                        <i class="fa-solid fa-car-side ml-1"></i> استلام وتتبع السيارة • v6.0
                     </span>
-                    <span id="renter-cloud-badge" class="px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-800 text-[10px] font-extrabold">
-                        جاري الاتصال...
+                    <span id="renter-cloud-badge" class="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-800 text-[10px] font-extrabold">
+                        ● متصل بالشيت
                     </span>
                 </div>
                 <h1 id="renter-car-title" class="text-2xl font-extrabold text-slate-800">جاري التحميل...</h1>
                 <p id="renter-car-plate" class="text-xs font-bold text-slate-500 mt-0.5">---</p>
+            </div>
+
+            <div id="renter-gps-precheck" class="liquid-pill px-4 py-2.5 rounded-2xl text-xs flex items-center justify-between">
+                <span class="font-bold text-slate-600"><i class="fa-solid fa-satellite text-sky-500 ml-1.5"></i>حساس GPS الموبايل:</span>
+                <span id="precheck-gps-text" class="font-extrabold text-amber-600">جاري التحديد...</span>
             </div>
 
             <!-- قبل بدء الرحلة -->
@@ -118,7 +122,6 @@
                 <button onclick="activateRenterGPS()" class="apple-btn w-full text-white font-extrabold py-4 rounded-2xl text-sm flex items-center justify-center gap-2">
                     <i class="fa-solid fa-location-crosshairs text-base"></i> استلام السيارة وبدء التتبع الحي
                 </button>
-                <p class="text-[11px] text-center text-slate-500">اضغط "سماح / Allow" عند طلب إذن الموقع (GPS) على موبايلك</p>
             </div>
 
             <!-- أثناء الرحلة -->
@@ -129,12 +132,11 @@
                             <span class="radar-ring absolute inline-flex h-full w-full rounded-full bg-emerald-400"></span>
                             <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
                         </span>
-                        <span class="text-xs font-extrabold text-emerald-800">بياناتك تصل للإدارة لحظياً</span>
+                        <span class="text-xs font-extrabold text-emerald-800">يتم التسجيل في Google Sheet</span>
                     </div>
                     <span id="renter-gps-status" class="text-[10px] font-bold text-emerald-700">GPS نشط</span>
                 </div>
 
-                <!-- السرعة والمسافة -->
                 <div class="grid grid-cols-2 gap-3">
                     <div class="liquid-pill p-3.5 rounded-2xl text-center">
                         <span class="text-[11px] font-bold text-slate-500 block">السرعة الحالية</span>
@@ -148,7 +150,6 @@
                     </div>
                 </div>
 
-                <!-- خانة حساب الكيلومترات الإضافية فوق 150 كم -->
                 <div class="liquid-pill p-3.5 rounded-2xl border border-amber-300/80 bg-amber-50/40 space-y-1.5 text-xs">
                     <div class="flex justify-between items-center">
                         <span class="font-bold text-slate-600">المتبقي من الـ 150 كم المجانية:</span>
@@ -164,7 +165,6 @@
                     </div>
                 </div>
 
-                <!-- الوقت والإجمالي -->
                 <div class="grid grid-cols-2 gap-3">
                     <div class="liquid-pill p-3 rounded-2xl text-center">
                         <span class="text-[11px] font-bold text-slate-500 block">الوقت المنقضي</span>
@@ -176,16 +176,16 @@
                     </div>
                 </div>
 
-                <div class="text-[10px] text-center font-mono text-slate-500" id="renter-coords-text">
-                    إحداثيات GPS: في انتظار القراءة...
+                <div class="text-[11px] text-center font-mono text-slate-600 bg-white/60 py-2 rounded-xl" id="renter-coords-text">
+                    إحداثيات GPS الحقيقية: جاري القراءة...
                 </div>
 
                 <button onclick="simulateStepForTesting()" class="w-full py-2.5 rounded-xl bg-white/85 hover:bg-white text-slate-700 border border-white font-bold text-xs shadow-sm transition">
-                    <i class="fa-solid fa-gauge-high text-sky-500 ml-1"></i> محاكاة تحرك +10 كم (للتجربة وتخطي 150 كم)
+                    <i class="fa-solid fa-gauge-high text-sky-500 ml-1"></i> محاكاة تحرك +10 كم (للتجربة)
                 </button>
 
                 <button onclick="renterFinishTrip()" class="w-full py-3.5 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white font-extrabold text-xs shadow-lg transition">
-                    <i class="fa-solid fa-flag-checkered ml-1"></i> تسليم السيارة وإنهاء الرحلة
+                    <i class="fa-solid fa-flag-checkered ml-1"></i> تسليم السيارة وحفظ الفاتورة في الشيت
                 </button>
             </div>
 
@@ -202,13 +202,13 @@
         <div class="liquid-glass w-full max-w-md p-8 rounded-[2.2rem]">
             <div class="text-center mb-7">
                 <div class="w-16 h-16 mx-auto rounded-2xl apple-btn flex items-center justify-center text-white text-2xl mb-3">
-                    <i class="fa-solid fa-car-rear"></i>
+                    <i class="fa-solid fa-table"></i>
                 </div>
                 <div class="flex items-center justify-center gap-2">
-                    <h1 class="text-2xl font-extrabold text-slate-800">FleetOS Live</h1>
-                    <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 text-[11px] font-extrabold">v4.0</span>
+                    <h1 class="text-2xl font-extrabold text-slate-800">FleetOS Sheets</h1>
+                    <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 text-[11px] font-extrabold">v6.0</span>
                 </div>
-                <p class="text-xs text-slate-500 mt-1">لوحة إدارة الأسطول والتتبع اللحظي عبر السحابة</p>
+                <p class="text-xs text-slate-500 mt-1">مربوط بقاعدة بيانات Google Sheets الدائمة</p>
             </div>
 
             <form id="login-form" class="space-y-4">
@@ -241,11 +241,11 @@
         <header class="sticky top-3 z-30 mx-3 md:mx-auto md:max-w-7xl w-auto mt-3 liquid-glass rounded-full px-5 py-2.5 flex flex-wrap justify-between items-center gap-3">
             <div class="flex items-center gap-2.5">
                 <div class="w-9 h-9 rounded-full apple-btn flex items-center justify-center text-white text-sm">
-                    <i class="fa-solid fa-satellite-dish"></i>
+                    <i class="fa-solid fa-file-excel"></i>
                 </div>
                 <div>
-                    <h2 class="text-sm font-extrabold text-slate-800 leading-none">FleetOS <span class="text-sky-600">v4.0</span></h2>
-                    <span id="admin-cloud-status" class="text-[10px] text-amber-600 font-bold">● جاري الاتصال بالسحابة...</span>
+                    <h2 class="text-sm font-extrabold text-slate-800 leading-none">FleetOS <span class="text-sky-600">v6.0</span></h2>
+                    <span id="sheet-sync-badge" class="text-[10px] text-emerald-600 font-bold">● متصل بـ Google Sheets</span>
                 </div>
             </div>
 
@@ -262,10 +262,13 @@
             </nav>
 
             <div class="flex items-center gap-2">
+                <button onclick="fetchFromGoogleSheet(true)" title="تحديث البيانات من الشيت" class="px-3 py-1.5 rounded-full bg-emerald-500/15 text-emerald-700 text-xs font-extrabold hover:bg-emerald-500 hover:text-white transition">
+                    <i class="fa-solid fa-rotate"></i> مزامنة الشيت
+                </button>
                 <button onclick="openCameraScannerModal()" class="px-3 py-1.5 rounded-full bg-sky-500/15 text-sky-700 text-xs font-extrabold hover:bg-sky-500 hover:text-white transition">
                     <i class="fa-solid fa-camera ml-1"></i> مسح QR
                 </button>
-                <button onclick="logout()" class="w-8 h-8 rounded-full bg-rose-500/10 text-rose-600 hover:bg-rose-500 hover:text-white flex items-center justify-center transition">
+                <button onclick="logout()" title="تسجيل الخروج" class="w-8 h-8 rounded-full bg-rose-500/10 text-rose-600 hover:bg-rose-500 hover:text-white flex items-center justify-center transition">
                     <i class="fa-solid fa-power-off text-xs"></i>
                 </button>
             </div>
@@ -299,7 +302,7 @@
                     <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
                         <h3 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
-                            شاشة المراقبة الحية للسيارات بالخارج (المكان • السرعة • الكيلوهات • الإضافي فوق 150 كم)
+                            شاشة المراقبة الحية للسيارات بالخارج (محفوظة في Google Sheet)
                         </h3>
                     </div>
                     <div id="live-cards-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
@@ -315,7 +318,6 @@
                             <span class="px-2.5 py-1 rounded-full bg-indigo-500/15 text-indigo-700 text-[10px] font-extrabold">ربط موبايل العميل</span>
                             <h4 class="text-base font-extrabold text-slate-800">كود QR استلام السيارة</h4>
                             <select id="qr-car-select" onchange="updateQRPreview()" class="liquid-input w-full px-3 py-2 rounded-xl text-xs font-bold"></select>
-                            <p class="text-[11px] text-slate-500">امسح الكود بكاميرا موبايلك، وهيسمّع هنا على اللاب توب فوراً:</p>
                             <div class="flex gap-2">
                                 <button onclick="openRenterLinkDirectly()" class="flex-1 apple-btn text-white font-bold py-2.5 rounded-xl text-xs">
                                     <i class="fa-solid fa-mobile-screen-button ml-1"></i> فتح شاشة العميل
@@ -328,7 +330,7 @@
                     </div>
 
                     <div class="lg:col-span-6 liquid-glass p-6 rounded-[2rem]">
-                        <h4 class="text-base font-extrabold text-slate-800 mb-4"><i class="fa-solid fa-circle-plus text-sky-500 ml-1.5"></i>إضافة سيارة جديدة للأسطول</h4>
+                        <h4 class="text-base font-extrabold text-slate-800 mb-4"><i class="fa-solid fa-circle-plus text-sky-500 ml-1.5"></i>إضافة سيارة جديدة (تحفظ في الشيت فوراً)</h4>
                         <form id="add-car-form" class="space-y-3">
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <input type="text" id="new-car-model" required placeholder="موديل السيارة (مثال: كيا سيراتو)" class="liquid-input w-full px-3.5 py-2.5 rounded-xl text-xs font-bold">
@@ -342,7 +344,7 @@
                                 </select>
                             </div>
                             <button type="submit" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs transition">
-                                إضافة السيارة وتوليد QR خاص بها
+                                حفظ السيارة في Google Sheet
                             </button>
                         </form>
                     </div>
@@ -391,7 +393,7 @@
                                 <option value="موظف استقبال">موظف استقبال (تسليم QR)</option>
                                 <option value="محاسب">محاسب (التقارير فقط)</option>
                             </select>
-                            <button type="submit" class="apple-btn w-full text-white font-bold py-3 rounded-xl text-xs">حفظ المستخدم</button>
+                            <button type="submit" class="apple-btn w-full text-white font-bold py-3 rounded-xl text-xs">حفظ المستخدم في الشيت</button>
                         </form>
                     </div>
                     <div class="lg:col-span-7 liquid-glass p-6 rounded-[2rem]">
@@ -405,7 +407,7 @@
             <div id="panel-reports" class="hidden space-y-6">
                 <div class="liquid-glass p-6 rounded-[2rem] flex justify-between items-center">
                     <div>
-                        <h3 class="text-base font-extrabold text-slate-800">تقارير الإيرادات والرحلات</h3>
+                        <h3 class="text-base font-extrabold text-slate-800">تقارير الإيرادات والرحلات (من Google Sheet)</h3>
                         <p class="text-xs text-slate-500">ملخص كل الرحلات والكيلومترات الإضافية فوق 150 كم</p>
                     </div>
                     <button onclick="window.print()" class="apple-btn text-white font-bold px-4 py-2 rounded-full text-xs">طباعة التقرير</button>
@@ -443,85 +445,135 @@
                 <button onclick="closeCameraScannerModal()" class="w-8 h-8 rounded-full bg-rose-500/15 text-rose-600 font-bold">✕</button>
             </div>
             <div id="qr-reader" class="w-full rounded-2xl overflow-hidden bg-black"></div>
-            <p class="text-[11px] text-slate-500">بمجرد قراءة الكود سيتم فتح شاشة تتبع السيارة تلقائياً</p>
         </div>
     </div>
 
     <script>
-        // ================= REAL-TIME CROSS-DEVICE SYNC (WSS MQTT) =================
-        const MQTT_BROKER = 'wss://broker.emqx.io:8084/mqtt';
-        const TOPIC_CARS = 'fleetos/samy_7920_v4/cars';
-        const TOPIC_REPORTS = 'fleetos/samy_7920_v4/reports';
+        // =========================================================================
+        // ضع رابط Google Apps Script Web App هنا بين علامتي التنصيص:
+        const GOOGLE_SHEET_URL = "https://script.google.com/macros/s/AKfycby0To34CInWvfbLdH8Ebbi2_wx2BYTQUhQdWwqehSW5eyL6D9yxo6-DqAHqf4BS1io/exec";
+        // =========================================================================
 
-        let cars = JSON.parse(localStorage.getItem('fleet_cars_v4')) || [
-            { id: '101', model: 'تويوتا كورولا 2024', plate: 'أ ص 554', status: 'متاحة', driver: '-', basePrice: 600, distance: 0, speed: 0, startTime: null, lat: 30.0444, lng: 31.2357, cost: 0 },
-            { id: '102', model: 'هيونداي النترا CN7', plate: 'د ر 781', status: 'متاحة', driver: '-', basePrice: 650, distance: 0, speed: 0, startTime: null, lat: 30.0444, lng: 31.2357, cost: 0 },
-            { id: '103', model: 'كيا سبورتاج 2025', plate: 'و ق 992', status: 'محجوزة', driver: 'أحمد علي', basePrice: 900, distance: 0, speed: 0, startTime: null, lat: 30.0444, lng: 31.2357, cost: 900 }
+        const MQTT_BROKER = 'wss://broker.emqx.io:8084/mqtt';
+        const TOPIC_CARS = 'fleetos/samy_7920_v6/cars';
+
+        let cars = JSON.parse(localStorage.getItem('fleet_cars_v6')) || [
+            { id: '101', model: 'تويوتا كورولا 2024', plate: 'أ ص 554', status: 'متاحة', driver: '-', basePrice: 600, distance: 0, speed: 0, startTime: null, lat: null, lng: null, accuracy: null, cost: 0 },
+            { id: '102', model: 'هيونداي النترا CN7', plate: 'د ر 781', status: 'متاحة', driver: '-', basePrice: 650, distance: 0, speed: 0, startTime: null, lat: null, lng: null, accuracy: null, cost: 0 },
+            { id: '103', model: 'كيا سبورتاج 2025', plate: 'و ق 992', status: 'محجوزة', driver: 'أحمد علي', basePrice: 900, distance: 0, speed: 0, startTime: null, lat: null, lng: null, accuracy: null, cost: 900 }
         ];
 
-        let users = JSON.parse(localStorage.getItem('fleet_users_v4')) || [
+        let users = JSON.parse(localStorage.getItem('fleet_users_v6')) || [
             { id: 1, fullname: 'سامي', username: 'سامي', password: '7920', role: 'مدير النظام' }
         ];
 
-        let reports = JSON.parse(localStorage.getItem('fleet_reports_v4')) || [
-            { car: 'تويوتا كورولا 2024', driver: 'عمر فاروق', duration: '02:15:00', distance: 162, extraKm: 12, extraCost: 60, total: 660 }
-        ];
+        let reports = JSON.parse(localStorage.getItem('fleet_reports_v6')) || [];
 
+        let currentRenterCarId = null;
+        let isRenterTrackingActive = false;
+        let lastSheetPushTime = 0;
+
+        // ================= GOOGLE SHEETS SYNC ENGINE =================
+        function isSheetConfigured() {
+            return GOOGLE_SHEET_URL && GOOGLE_SHEET_URL.startsWith('https://script.google.com');
+        }
+
+        async function fetchFromGoogleSheet(showNotification = false) {
+            if (!isSheetConfigured()) {
+                const badge = document.getElementById('sheet-sync-badge');
+                if (badge) {
+                    badge.innerText = '● أضف رابط Google Sheet في الكود';
+                    badge.className = 'text-[10px] text-amber-600 font-bold';
+                }
+                return;
+            }
+            try {
+                const res = await fetch(GOOGLE_SHEET_URL);
+                const data = await res.json();
+                if (data.status === 'ok') {
+                    if (Array.isArray(data.cars) && data.cars.length > 0) {
+                        if (currentRenterCarId && isRenterTrackingActive) {
+                            const localCar = cars.find(c => String(c.id) === currentRenterCarId);
+                            cars = data.cars.map(sc => (String(sc.id) === currentRenterCarId && localCar) ? localCar : sc);
+                        } else {
+                            cars = data.cars;
+                        }
+                        localStorage.setItem('fleet_cars_v6', JSON.stringify(cars));
+                    } else {
+                        // First time: seed initial cars into empty sheet
+                        pushToGoogleSheet('sync_cars', cars);
+                    }
+                    if (Array.isArray(data.reports)) {
+                        reports = data.reports;
+                        localStorage.setItem('fleet_reports_v6', JSON.stringify(reports));
+                    }
+                    if (Array.isArray(data.users) && data.users.length > 0) {
+                        users = data.users;
+                        localStorage.setItem('fleet_users_v6', JSON.stringify(users));
+                    }
+                    renderAdminDashboard();
+                    renderUsers();
+                    renderReports();
+                    if (showNotification) showToast('تم تحديث البيانات من Google Sheet');
+                }
+            } catch (err) {
+                console.log('Sheet fetch error:', err);
+            }
+        }
+
+        function pushToGoogleSheet(type, data) {
+            if (!isSheetConfigured()) return;
+            fetch(GOOGLE_SHEET_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type, data })
+            }).catch(() => {});
+        }
+
+        // ================= INSTANT LIVE RELAY + SHEET PERSISTENCE =================
         const mqttClient = mqtt.connect(MQTT_BROKER, {
-            clientId: 'fleetos_' + Math.random().toString(16).substr(2, 8),
+            clientId: 'fleetos_v6_' + Math.random().toString(16).substr(2, 8),
             clean: true,
             reconnectPeriod: 2000
         });
 
         mqttClient.on('connect', () => {
             mqttClient.subscribe(TOPIC_CARS);
-            mqttClient.subscribe(TOPIC_REPORTS);
-            const adminBadge = document.getElementById('admin-cloud-status');
-            if (adminBadge) {
-                adminBadge.innerText = '● متصل بالسحابة لايف (جاهز لاستقبال الموبايل)';
-                adminBadge.className = 'text-[10px] text-emerald-600 font-bold';
-            }
-            const renterBadge = document.getElementById('renter-cloud-badge');
-            if (renterBadge) {
-                renterBadge.innerText = '● متصل بالإدارة';
-                renterBadge.className = 'px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-800 text-[10px] font-extrabold';
-            }
         });
 
         mqttClient.on('message', (topic, message) => {
             try {
                 const parsed = JSON.parse(message.toString());
                 if (topic === TOPIC_CARS && Array.isArray(parsed)) {
-                    cars = parsed;
-                    localStorage.setItem('fleet_cars_v4', JSON.stringify(cars));
+                    if (currentRenterCarId && isRenterTrackingActive) {
+                        const localActiveCar = cars.find(c => String(c.id) === currentRenterCarId);
+                        cars = parsed.map(rc => (String(rc.id) === currentRenterCarId && localActiveCar) ? localActiveCar : rc);
+                    } else {
+                        cars = parsed;
+                    }
+                    localStorage.setItem('fleet_cars_v6', JSON.stringify(cars));
                     renderAdminDashboard();
-                } else if (topic === TOPIC_REPORTS && Array.isArray(parsed)) {
-                    reports = parsed;
-                    localStorage.setItem('fleet_reports_v4', JSON.stringify(reports));
-                    renderReports();
                 }
             } catch (e) {}
         });
 
-        function saveAndSyncCars() {
+        function saveAndSyncCars(forceSheet = false) {
             const payload = JSON.stringify(cars);
-            localStorage.setItem('fleet_cars_v4', payload);
+            localStorage.setItem('fleet_cars_v6', payload);
             if (mqttClient && mqttClient.connected) {
                 mqttClient.publish(TOPIC_CARS, payload, { retain: true, qos: 1 });
+            }
+            // Write to Google Sheet immediately on major actions, or every 10 seconds during live driving
+            const now = Date.now();
+            if (forceSheet || (now - lastSheetPushTime > 10000)) {
+                lastSheetPushTime = now;
+                pushToGoogleSheet('sync_cars', cars);
             }
             renderAdminDashboard();
         }
 
-        function saveAndSyncReports() {
-            const payload = JSON.stringify(reports);
-            localStorage.setItem('fleet_reports_v4', payload);
-            if (mqttClient && mqttClient.connected) {
-                mqttClient.publish(TOPIC_REPORTS, payload, { retain: true, qos: 1 });
-            }
-            renderReports();
-        }
-
-        // ================= HELPER: EXTRA KM & COST CALCULATION =================
+        // ================= BILLING HELPER (> 150 KM @ 5 EGP) =================
         function getBillingDetails(basePrice, distance) {
             const dist = Math.max(0, Number(distance) || 0);
             const freeLeft = Math.max(0, 150 - dist);
@@ -531,30 +583,62 @@
             return { dist, freeLeft, extraKm, extraCost, totalCost };
         }
 
-        // ================= CHECK URL FOR RENTER QR SCAN =================
-        const urlParams = new URLSearchParams(window.location.search);
-        const scannedCarId = urlParams.get('car');
+        // ================= PERSISTENT SESSION & BOOTSTRAP =================
+        window.addEventListener('DOMContentLoaded', async () => {
+            await fetchFromGoogleSheet(false);
 
-        window.addEventListener('DOMContentLoaded', () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const scannedCarId = urlParams.get('car');
+            const savedRenterCar = localStorage.getItem('fleet_active_renter_car_v6');
+            const savedAdminSession = JSON.parse(localStorage.getItem('fleet_admin_session_v6'));
+
             if (scannedCarId) {
                 openRenterScreenForCar(scannedCarId);
+            } else if (savedRenterCar) {
+                openRenterScreenForCar(savedRenterCar);
+            } else if (savedAdminSession) {
+                enterAdminApp(savedAdminSession);
             }
+
             setInterval(updateAdminLiveTimers, 1000);
+            setInterval(() => fetchFromGoogleSheet(false), 15000);
         });
 
         // ================= RENTER MODE =================
-        let currentRenterCarId = null;
         let geoWatchId = null;
         let geoPollInterval = null;
         let lastCoords = null;
         let renterTimerInterval = null;
         let wakeLock = null;
+        let cachedInitialPosition = null;
+
+        function prewarmRenterGPS() {
+            const statusEl = document.getElementById('precheck-gps-text');
+            if (!('geolocation' in navigator)) {
+                statusEl.innerText = 'المتصفح لا يدعم GPS';
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    cachedInitialPosition = pos;
+                    statusEl.innerText = `جاهز ودقيق (±${Math.round(pos.coords.accuracy)}م)`;
+                    statusEl.className = 'font-extrabold text-emerald-600';
+                },
+                () => {
+                    statusEl.innerText = 'اضغط السماح للموقع (GPS)';
+                    statusEl.className = 'font-extrabold text-rose-600';
+                },
+                { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+            );
+        }
 
         function openRenterScreenForCar(carId) {
             currentRenterCarId = String(carId);
             document.getElementById('login-screen').classList.add('hidden');
             document.getElementById('main-app').classList.add('hidden');
             document.getElementById('renter-view').classList.remove('hidden');
+
+            prewarmRenterGPS();
 
             const car = cars.find(c => String(c.id) === currentRenterCarId) || {
                 id: currentRenterCarId, model: `سيارة رقم #${currentRenterCarId}`, plate: 'QR مفعل', status: 'متاحة', basePrice: 500, distance: 0, speed: 0
@@ -565,6 +649,8 @@
             document.getElementById('renter-base-price').innerText = `${car.basePrice} ج.م`;
 
             if (car.status === 'شغالة بره' && car.startTime) {
+                isRenterTrackingActive = true;
+                localStorage.setItem('fleet_active_renter_car_v6', currentRenterCarId);
                 document.getElementById('renter-setup-box').classList.add('hidden');
                 document.getElementById('renter-active-box').classList.remove('hidden');
                 updateRenterDisplay(car);
@@ -592,22 +678,20 @@
             car.speed = 0;
             car.cost = car.basePrice;
 
-            // Grab initial GPS fix immediately on click
-            if ('geolocation' in navigator) {
-                navigator.geolocation.getCurrentPosition(
-                    (pos) => {
-                        car.lat = pos.coords.latitude;
-                        car.lng = pos.coords.longitude;
-                        lastCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude, time: Date.now() };
-                        updateRenterDisplay(car);
-                        saveAndSyncCars();
-                    },
-                    () => {},
-                    { enableHighAccuracy: true, timeout: 8000 }
-                );
+            if (cachedInitialPosition) {
+                car.lat = cachedInitialPosition.coords.latitude;
+                car.lng = cachedInitialPosition.coords.longitude;
+                car.accuracy = Math.round(cachedInitialPosition.coords.accuracy);
+                lastCoords = { lat: car.lat, lng: car.lng, time: Date.now() };
+            } else {
+                car.lat = null;
+                car.lng = null;
+                car.accuracy = null;
             }
 
-            saveAndSyncCars();
+            isRenterTrackingActive = true;
+            localStorage.setItem('fleet_active_renter_car_v6', currentRenterCarId);
+            saveAndSyncCars(true);
 
             document.getElementById('renter-setup-box').classList.add('hidden');
             document.getElementById('renter-active-box').classList.remove('hidden');
@@ -616,20 +700,20 @@
             try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
 
             startRenterTrackingLoops(car);
-            showToast('تم تفعيل التتبع وربط السيارة بالإدارة');
+            showToast('تم بدء التتبع وتسجيل الاستلام في Google Sheet');
         }
 
         function handlePositionUpdate(car, pos) {
             const { latitude, longitude, speed, accuracy } = pos.coords;
             document.getElementById('renter-gps-status').innerText = `GPS نشط (±${Math.round(accuracy)}م)`;
+            document.getElementById('precheck-gps-text').innerText = `متصل (±${Math.round(accuracy)}م)`;
 
             let currentSpeedKmh = (speed !== null && speed >= 0) ? Math.round(speed * 3.6) : 0;
 
             if (lastCoords) {
                 const movedKm = calcHaversineKm(lastCoords.lat, lastCoords.lng, latitude, longitude);
-                // Ignore tiny stationary GPS drift (< 8 meters)
-                if (movedKm > 0.008) {
-                    car.distance = (car.distance || 0) + movedKm;
+                if (movedKm > 0.01) {
+                    car.distance = (Number(car.distance) || 0) + movedKm;
                     if (currentSpeedKmh === 0 && lastCoords.time) {
                         const hrs = (Date.now() - lastCoords.time) / 3600000;
                         if (hrs > 0) currentSpeedKmh = Math.min(240, Math.round(movedKm / hrs));
@@ -642,18 +726,19 @@
 
             car.lat = latitude;
             car.lng = longitude;
+            car.accuracy = Math.round(accuracy);
             car.speed = currentSpeedKmh;
             const bill = getBillingDetails(car.basePrice, car.distance);
             car.cost = bill.totalCost;
 
             updateRenterDisplay(car);
-            saveAndSyncCars();
+            saveAndSyncCars(false);
         }
 
         function startRenterTrackingLoops(car) {
             if (renterTimerInterval) clearInterval(renterTimerInterval);
             renterTimerInterval = setInterval(() => {
-                const elapsedSec = Math.floor((Date.now() - car.startTime) / 1000);
+                const elapsedSec = Math.floor((Date.now() - Number(car.startTime)) / 1000);
                 document.getElementById('renter-timer').innerText = formatDuration(elapsedSec);
             }, 1000);
 
@@ -662,12 +747,11 @@
                 geoWatchId = navigator.geolocation.watchPosition(
                     (pos) => handlePositionUpdate(car, pos),
                     (err) => {
-                        document.getElementById('renter-gps-status').innerText = 'يرجى السماح بالموقع (GPS)';
+                        document.getElementById('renter-gps-status').innerText = err.code === 1 ? 'تم رفض إذن GPS' : 'يرجى تفعيل GPS';
                     },
                     { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
                 );
 
-                // Backup polling every 4 seconds in case mobile browser throttles watchPosition
                 if (geoPollInterval) clearInterval(geoPollInterval);
                 geoPollInterval = setInterval(() => {
                     navigator.geolocation.getCurrentPosition(
@@ -682,15 +766,13 @@
         function simulateStepForTesting() {
             const car = cars.find(c => String(c.id) === currentRenterCarId);
             if (!car) return;
-            car.distance = (car.distance || 0) + 10.0;
+            car.distance = (Number(car.distance) || 0) + 10.0;
             car.speed = Math.floor(70 + Math.random() * 35);
-            car.lat = (car.lat || 30.0444) + (Math.random() - 0.35) * 0.008;
-            car.lng = (car.lng || 31.2357) + (Math.random() - 0.35) * 0.008;
             const bill = getBillingDetails(car.basePrice, car.distance);
             car.cost = bill.totalCost;
             updateRenterDisplay(car);
-            saveAndSyncCars();
-            showToast('تم إرسال تحديث (+10 كم) لشاشة الأدمن');
+            saveAndSyncCars(true);
+            showToast('تم إرسال تحديث (+10 كم) وحفظه في الشيت');
         }
 
         function updateRenterDisplay(car) {
@@ -702,7 +784,7 @@
             document.getElementById('renter-extra-cost').innerText = `${bill.extraCost} ج.م`;
             document.getElementById('renter-cost').innerText = `${bill.totalCost} ج.م`;
             if (car.lat && car.lng) {
-                document.getElementById('renter-coords-text').innerText = `إحداثيات GPS: ${car.lat.toFixed(5)}, ${car.lng.toFixed(5)}`;
+                document.getElementById('renter-coords-text').innerText = `إحداثياتك الحقيقية: ${Number(car.lat).toFixed(5)}, ${Number(car.lng).toFixed(5)} (دقة ±${car.accuracy || 15}م)`;
             }
         }
 
@@ -712,11 +794,14 @@
             if (renterTimerInterval) clearInterval(renterTimerInterval);
             if (wakeLock) wakeLock.release().catch(() => {});
 
+            isRenterTrackingActive = false;
+            localStorage.removeItem('fleet_active_renter_car_v6');
+
             const car = cars.find(c => String(c.id) === currentRenterCarId);
             if (car) {
-                const elapsedSec = car.startTime ? Math.floor((Date.now() - car.startTime) / 1000) : 0;
+                const elapsedSec = car.startTime ? Math.floor((Date.now() - Number(car.startTime)) / 1000) : 0;
                 const bill = getBillingDetails(car.basePrice, car.distance);
-                reports.unshift({
+                const newReport = {
                     car: car.model,
                     driver: car.driver,
                     duration: formatDuration(elapsedSec),
@@ -724,28 +809,40 @@
                     extraKm: Math.round(bill.extraKm * 10) / 10,
                     extraCost: bill.extraCost,
                     total: bill.totalCost
-                });
-                saveAndSyncReports();
+                };
+
+                reports.unshift(newReport);
+                localStorage.setItem('fleet_reports_v6', JSON.stringify(reports));
+                pushToGoogleSheet('add_report', newReport);
 
                 car.status = 'متاحة';
                 car.driver = '-';
                 car.distance = 0;
                 car.speed = 0;
                 car.startTime = null;
+                car.lat = null;
+                car.lng = null;
+                car.accuracy = null;
                 car.cost = 0;
-                saveAndSyncCars();
+                saveAndSyncCars(true);
             }
 
-            showToast('تم تسليم السيارة وإرسال الفاتورة للإدارة');
+            showToast('تم تسليم السيارة وحفظ الفاتورة في Google Sheet');
             setTimeout(() => {
                 window.history.replaceState({}, document.title, window.location.pathname);
                 exitRenterMode();
-            }, 1000);
+            }, 1200);
         }
 
         function exitRenterMode() {
+            localStorage.removeItem('fleet_active_renter_car_v6');
             document.getElementById('renter-view').classList.add('hidden');
-            document.getElementById('login-screen').classList.remove('hidden');
+            const savedAdminSession = JSON.parse(localStorage.getItem('fleet_admin_session_v6'));
+            if (savedAdminSession) {
+                enterAdminApp(savedAdminSession);
+            } else {
+                document.getElementById('login-screen').classList.remove('hidden');
+            }
         }
 
         // ================= CAMERA QR SCANNER =================
@@ -776,25 +873,33 @@
         }
 
         // ================= ADMIN DASHBOARD =================
+        function enterAdminApp(userObj) {
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('renter-view').classList.add('hidden');
+            document.getElementById('main-app').classList.remove('hidden');
+            renderAdminDashboard();
+            renderUsers();
+            renderReports();
+        }
+
         document.getElementById('login-form').addEventListener('submit', (e) => {
             e.preventDefault();
             const u = document.getElementById('login-user').value.trim();
             const p = document.getElementById('login-pass').value.trim();
-            const valid = users.find(x => (x.username === u || x.fullname === u) && x.password === p);
+            const valid = users.find(x => (String(x.username) === u || String(x.fullname) === u) && String(x.password) === p);
             if (valid) {
-                document.getElementById('login-screen').classList.add('hidden');
-                document.getElementById('main-app').classList.remove('hidden');
-                renderAdminDashboard();
-                renderUsers();
-                renderReports();
+                localStorage.setItem('fleet_admin_session_v6', JSON.stringify(valid));
+                enterAdminApp(valid);
             } else {
                 showToast('بيانات الدخول غير صحيحة (سامي / 7920)', true);
             }
         });
 
         function logout() {
+            localStorage.removeItem('fleet_admin_session_v6');
             document.getElementById('main-app').classList.add('hidden');
             document.getElementById('login-screen').classList.remove('hidden');
+            document.getElementById('login-pass').value = '';
         }
 
         function switchTab(tab) {
@@ -817,13 +922,13 @@
                 id: String(Math.floor(100 + Math.random() * 900)),
                 model, plate, status,
                 driver: status === 'محجوزة' ? 'حجز مسبق' : '-',
-                basePrice, distance: 0, speed: 0, startTime: null, lat: 30.0444, lng: 31.2357,
+                basePrice, distance: 0, speed: 0, startTime: null, lat: null, lng: null, accuracy: null,
                 cost: status === 'محجوزة' ? basePrice : 0
             });
             e.target.reset();
             document.getElementById('new-car-price').value = 500;
-            saveAndSyncCars();
-            showToast('تمت إضافة السيارة');
+            saveAndSyncCars(true);
+            showToast('تمت إضافة السيارة وحفظها في Google Sheet');
         });
 
         function getRenterURL(carId) {
@@ -859,28 +964,32 @@
             const select = document.getElementById('qr-car-select');
             const currentVal = select.value;
             select.innerHTML = cars.map(c => `<option value="${c.id}">${c.model} (${c.plate}) - [${c.status}]</option>`).join('');
-            if (currentVal && cars.some(c => c.id === currentVal)) select.value = currentVal;
+            if (currentVal && cars.some(c => String(c.id) === currentVal)) select.value = currentVal;
             updateQRPreview();
 
             const liveGrid = document.getElementById('live-cards-grid');
             const activeCars = cars.filter(c => c.status === 'شغالة بره');
             if (activeCars.length === 0) {
-                liveGrid.innerHTML = `<div class="col-span-full text-center py-6 text-xs text-slate-400 font-bold">لا توجد سيارات نشطة بالخارج حالياً — امسح QR أي سيارة من موبايلك لبدء التتبع</div>`;
+                liveGrid.innerHTML = `<div class="col-span-full text-center py-6 text-xs text-slate-400 font-bold">لا توجد سيارات نشطة بالخارج حالياً</div>`;
             } else {
                 liveGrid.innerHTML = activeCars.map(c => {
-                    const elapsed = c.startTime ? formatDuration(Math.floor((Date.now() - c.startTime) / 1000)) : '00:00:00';
-                    const mapsUrl = `https://www.google.com/maps?q=${c.lat || 30.0444},${c.lng || 31.2357}`;
+                    const elapsed = c.startTime ? formatDuration(Math.floor((Date.now() - Number(c.startTime)) / 1000)) : '00:00:00';
                     const bill = getBillingDetails(c.basePrice, c.distance);
+                    const hasRealGPS = (c.lat && c.lng);
+                    const locationAction = hasRealGPS
+                        ? `<a href="https://www.google.com/maps?q=${c.lat},${c.lng}" target="_blank" class="px-3 py-1.5 rounded-xl bg-sky-500 text-white text-[11px] font-bold shadow hover:bg-sky-600">
+                               <i class="fa-solid fa-map-location-dot ml-1"></i> مكانه على الخريطة (±${c.accuracy || 15}م)
+                           </a>`
+                        : `<span class="px-3 py-1.5 rounded-xl bg-amber-500/20 text-amber-800 text-[10px] font-bold">في انتظار GPS...</span>`;
+
                     return `
                         <div class="liquid-pill p-4 rounded-2xl border border-amber-300/80 space-y-3">
-                            <div class="flex justify-between items-start">
+                            <div class="flex justify-between items-start gap-2">
                                 <div>
                                     <h4 class="text-sm font-extrabold text-slate-800">${c.model} <span class="text-xs text-slate-500">(${c.plate})</span></h4>
                                     <p class="text-xs font-bold text-indigo-600 mt-0.5"><i class="fa-solid fa-user ml-1"></i>المستأجر: ${c.driver}</p>
                                 </div>
-                                <a href="${mapsUrl}" target="_blank" class="px-3 py-1.5 rounded-xl bg-sky-500 text-white text-[11px] font-bold shadow hover:bg-sky-600">
-                                    <i class="fa-solid fa-map-location-dot ml-1"></i> مكانه على الخريطة
-                                </a>
+                                ${locationAction}
                             </div>
                             <div class="grid grid-cols-4 gap-2 text-center bg-white/80 p-2.5 rounded-xl text-xs">
                                 <div><span class="text-[10px] text-slate-400 block">السرعة</span><b class="text-sky-600">${c.speed || 0} كم/س</b></div>
@@ -924,9 +1033,9 @@
         }
 
         function deleteCar(id) {
-            cars = cars.filter(c => c.id !== id);
-            saveAndSyncCars();
-            showToast('تم حذف السيارة');
+            cars = cars.filter(c => String(c.id) !== String(id));
+            saveAndSyncCars(true);
+            showToast('تم حذف السيارة وتحديث الشيت');
         }
 
         // ================= USERS & REPORTS =================
@@ -939,10 +1048,11 @@
                 password: document.getElementById('u-password').value.trim(),
                 role: document.getElementById('u-role').value
             });
-            localStorage.setItem('fleet_users_v4', JSON.stringify(users));
+            localStorage.setItem('fleet_users_v6', JSON.stringify(users));
+            pushToGoogleSheet('sync_users', users);
             e.target.reset();
             renderUsers();
-            showToast('تم إضافة المستخدم');
+            showToast('تم حفظ المستخدم في Google Sheet');
         });
 
         function renderUsers() {
@@ -958,8 +1068,8 @@
         }
 
         function renderReports() {
-            const totalRev = reports.reduce((s, r) => s + r.total, 0);
-            const totalKm = reports.reduce((s, r) => s + r.distance, 0);
+            const totalRev = reports.reduce((s, r) => s + (Number(r.total) || 0), 0);
+            const totalKm = reports.reduce((s, r) => s + (Number(r.distance) || 0), 0);
             document.getElementById('rep-rev').innerText = `${totalRev} ج.م`;
             document.getElementById('rep-km').innerText = `${totalKm} كم`;
             document.getElementById('rep-count').innerText = reports.length;
